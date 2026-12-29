@@ -33,6 +33,8 @@ export function createBrowserStore<T>(
   };
 
   return {
+    /** 지금 저장된 값. 답변을 기다리는 동안 바뀐 내용까지 반영할 때 씁니다. */
+    getItems: () => read(),
     useItems: () => useSyncExternalStore(subscribe, read, () => initial),
     /** 저장에 실패하면(차단·용량 초과) false. 화면에는 그대로 반영됩니다. */
     save(next: T[]) {

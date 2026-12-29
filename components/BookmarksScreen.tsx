@@ -16,8 +16,7 @@ const filters = ["전체", "아파트", "분양권·재건축"];
 function AiDiffText({ home }: { home: Home }) {
   const diff = aiDiffOf(home);
   if (!diff) return null;
-  if (diff.kind === "same") return <span>AI 예상 시세와 비슷합니다.</span>;
-  return <span>AI 예상 시세보다 <b className={`ai-diff ${diff.kind}`}>{diff.label}</b></span>;
+  return <span>{diff.kind === "fair" ? "AI 적정가와 비교해" : "AI 적정가보다"} <b className={`ai-diff ${diff.kind}`}>{diff.label}</b></span>;
 }
 
 export default function BookmarksScreen() {

@@ -6,10 +6,11 @@ import Icon from "./Icon";
 import LoginDialog from "./LoginDialog";
 import { fetchUser, type User } from "@/lib/auth";
 import { createBrowserStore } from "@/lib/browserStore";
-import { initialConsultations, isConsultation, respond, type Consultation } from "@/lib/consultations";
+import { askChatbot, ChatError } from "@/lib/chatApi";
+import { isConsultation, newConsultationId, type Consultation } from "@/lib/consultations";
 import { findHome, homeHref } from "@/lib/homes";
 
-// 예시 북마크 3개와 예시 상담 2개를 처음부터 보여 줍니다. false로 바꾸면 예시가 사라져 빈 화면을 확인할 수 있습니다.
+// 예시 북마크 3개를 처음부터 보여 줍니다. false로 바꾸면 예시가 사라져 빈 화면을 확인할 수 있습니다.
 const SHOW_SAMPLES = true;
 
 // 백엔드의 북마크·기록 API가 생기면 아래 두 저장소를 API 호출로 바꾸면 됩니다.
@@ -18,13 +19,16 @@ const bookmarkStore = createBrowserStore<string>(
   (value): value is string => typeof value === "string" && !!findHome(value), true,
 );
 const consultationStore = createBrowserStore<Consultation>(
-  "ibjb.consultations", () => sessionStorage, SHOW_SAMPLES ? initialConsultations : [], isConsultation, false,
+  "ibjb.chats", () => sessionStorage, [], isConsultation, true,
 );
 const noBookmarks: string[] = [];
 const storageBlocked = "브라우저 저장이 차단되어 새로고침하면 변경 내용이 사라질 수 있습니다.";
 
 /** 홈 화면에 "이 단지를 보여 줘"라고 요청한 기록. 같은 단지를 다시 눌러도 반응하도록 번호를 붙입니다. */
 type HomeRequest = { seq: number; id: string | null; keepChat: boolean };
+
+/** 답변을 기다리는 질문. error가 있으면 답을 받지 못한 질문입니다. */
+export type Waiting = { consultationId: string; question: string; error?: string };
 
 type AppState = {
   notice: (message: string) => void;
@@ -45,7 +49,12 @@ type AppState = {
   /** 대화기록 화면에서 고른 상담 번호 */
   selected: number;
   setSelected: (index: number) => void;
-  ask: (question: string) => void;
+  /** 챗봇에 질문합니다. 앞 질문의 답을 기다리는 중이면 보내지 않고 false를 돌려줍니다. */
+  ask: (question: string) => boolean;
+  /** 지금 열린 대화에서 답을 기다리거나 실패한 질문 */
+  waiting: Waiting | null;
+  /** 답변 기다리기를 그만둡니다. */
+  stopWaiting: () => void;
   unread: boolean;
   setUnread: (value: boolean) => void;
   homeRequest: HomeRequest;
@@ -71,6 +80,8 @@ export default function AppProvider({ children }: { children: ReactNode }) {
   const [selected, setSelected] = useState(0);
   const [unread, setUnread] = useState(false);
   const [homeRequest, setHomeRequest] = useState<HomeRequest>({ seq: 0, id: null, keepChat: true });
+  const [waiting, setWaiting] = useState<Waiting | null>(null);
+  const request = useRef<AbortController | null>(null);
   const timer = useRef<number | undefined>(undefined);
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -78,6 +89,9 @@ export default function AppProvider({ children }: { children: ReactNode }) {
   const savedIds = user ? storedIds : noBookmarks;
   const consultations = consultationStore.useItems();
   const active = activeChoice ?? consultations.length - 1;
+  // 새 대화의 첫 질문은 답을 받은 뒤에 기록에 추가되므로, 아직 기록에 없는 대화면 새 대화 화면에서 보여 줍니다.
+  const waitingIndex = waiting ? consultations.findIndex((item) => item.id === waiting.consultationId) : -1;
+  const waitingHere = waiting && waitingIndex === (consultations[active] ? active : -1) ? waiting : null;
 
   const notice = useCallback((text: string) => {
     window.clearTimeout(timer.current);
@@ -105,18 +119,48 @@ export default function AppProvider({ children }: { children: ReactNode }) {
   }
 
   function ask(question: string) {
-    const date = new Date().toLocaleString("ko-KR", { dateStyle: "long", timeStyle: "short" });
-    const turn = respond(question);
-    const isNew = !consultations[active];
-    const index = isNew ? consultations.length : active;
-    const stored = consultationStore.save(
-      isNew
-        ? [...consultations, { title: question.slice(0, 56), date, turns: [turn] }]
-        : consultations.map((item, i) => (i === index ? { ...item, date, turns: [...item.turns, turn] } : item)),
-    );
-    setActive(index);
-    setSelected(index);
-    if (!stored) notice(storageBlocked);
+    if (waiting && !waiting.error) {
+      notice("앞 질문의 답변을 기다리고 있어요.");
+      return false;
+    }
+    const current = consultations[active];
+    const consultationId = current?.id ?? newConsultationId();
+    setActive(current ? active : -1);
+    setWaiting({ consultationId, question });
+    void receive(question, consultationId, current?.context ?? null);
+    return true;
+  }
+
+  /** 답을 받아 기록에 저장합니다. 그사이 챗봇을 닫거나 다른 화면으로 옮겨도 계속 기다립니다. */
+  async function receive(question: string, consultationId: string, context: unknown) {
+    const controller = (request.current = new AbortController());
+    try {
+      const reply = await askChatbot(question, context, consultationId, controller.signal);
+      if (controller.signal.aborted) return;
+      const date = new Date().toLocaleString("ko-KR", { dateStyle: "long", timeStyle: "short" });
+      const items = consultationStore.getItems();
+      const found = items.findIndex((item) => item.id === consultationId);
+      const index = found < 0 ? items.length : found;
+      const stored = consultationStore.save(
+        found < 0
+          ? [...items, { id: consultationId, title: question.slice(0, 56), date, context: reply.context, turns: [reply.turn] }]
+          : items.map((item, i) => (i === found ? { ...item, date, context: reply.context, turns: [...item.turns, reply.turn] } : item)),
+      );
+      setActive((now) => (found < 0 && now === -1 ? index : now)); // 그사이 다른 대화를 열었다면 그대로 둡니다.
+      setSelected(index);
+      setWaiting(null);
+      if (!document.getElementById("chat")) setUnread(true); // 챗봇이 닫혀 있으면 챗봇 버튼에 알림을 켭니다.
+      if (!stored) notice(storageBlocked);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      if (!(error instanceof ChatError)) console.error(error);
+      setWaiting({ consultationId, question, error: error instanceof ChatError ? error.message : "답변을 보여 주지 못했어요. 다시 시도해 주세요." });
+    }
+  }
+
+  function stopWaiting() {
+    request.current?.abort();
+    setWaiting(null);
   }
 
   function openHome(id: string | null, { keepChat = false } = {}) {
@@ -132,7 +176,7 @@ export default function AppProvider({ children }: { children: ReactNode }) {
     <AppContext
       value={{
         notice, savedIds, toggleSave, consultations, active, setActive, selected, setSelected,
-        ask, unread, setUnread, homeRequest, openHome,
+        ask, waiting: waitingHere, stopWaiting, unread, setUnread, homeRequest, openHome,
         openPopup: (title, body) => setPopup({ title, body }),
         closePopup: () => dialog.current?.close(),
         user, setUser,

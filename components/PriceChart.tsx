@@ -1,62 +1,81 @@
 "use client";
 
-import { useLayoutEffect, useRef, useState } from "react";
-import { axis, baseline, chartModes, lastStep, linesOf, readChart, xOf } from "@/lib/chart";
-import type { Home } from "@/lib/homes";
+import { useMemo, useState, type PointerEvent } from "react";
+import { buildChart, plot, size, volume } from "@/lib/chart";
+import { roughPrice, shortPrice, type AreaDetail } from "@/lib/complexDetail";
 
-const gridLeft = 72;
-const gridRight = 369;
+const blue = "#2e6bee";
+const gray = "#696969";
 
-export default function PriceChart({ home, modeIndex }: { home: Home; modeIndex: number }) {
-  const last = lastStep(modeIndex);
-  const [step, setStep] = useState(Math.round(last * 0.375));
-  const tooltip = useRef<HTMLDivElement>(null);
-  const { from, years } = chartModes[modeIndex];
-  const { x, ya, yb, date, valueA, valueB } = readChart(modeIndex, step);
-  const lines = linesOf(modeIndex);
+/** 실거래(점·월 중앙값 선), AI 적정가(점선), 적정 범위(띠), 거래량(막대)을 함께 보여 주는 그래프 */
+export default function PriceChart({ detail, modeIndex }: { detail: AreaDetail; modeIndex: number }) {
+  const chart = useMemo(() => buildChart(detail, modeIndex), [detail, modeIndex]);
+  // 마우스나 키보드로 고른 달. 아무것도 고르지 않았으면 null
+  const [picked, setPicked] = useState<number | null>(null);
+  if (!chart) return <p className="chart-empty">그래프로 보여 줄 거래가 아직 없어요.</p>;
 
-  const nameA = home.id === "tower" ? "효성해링턴타워" : home.name;
-  const nameB = home.district.split(" ")[0];
-  const won = (value: number) => `${value.toLocaleString("ko-KR")}만`;
+  const { months } = chart;
+  const hasFair = detail.fairMonths.length > 0;
+  const month = picked === null ? null : months[picked];
+  const lines = month && [
+    month.median === null ? "실거래 없음" : `실거래 ${shortPrice(month.median)} (${month.deals}건)`,
+    ...(month.fair !== null ? [`AI 적정가 ${shortPrice(month.fair)}`] : []),
+    ...(month.low !== null && month.high !== null ? [`적정 범위 ${roughPrice(month.low)}~${roughPrice(month.high)}`] : []),
+  ];
 
-  // 말풍선은 기본으로 세로선 위에 놓고, 점을 가릴 만큼 선이 높으면 왼쪽으로 비켜 놓습니다. 그래프 밖으로는 나가지 않습니다.
-  useLayoutEffect(() => {
-    const element = tooltip.current;
-    if (!element?.parentElement) return;
-    const room = element.parentElement.clientWidth - element.offsetWidth;
-    const wanted = Math.min(ya, yb) < element.offsetHeight + 6 ? x - element.offsetWidth - 10 : x - 49;
-    element.style.left = `${Math.max(0, Math.min(room, wanted))}px`;
-  });
+  // 마우스 위치에서 가장 가까운 달을 고릅니다.
+  function pick(event: PointerEvent<HTMLDivElement>) {
+    const box = event.currentTarget.getBoundingClientRect();
+    const x = ((event.clientX - box.left) / box.width) * size.width;
+    const gap = months.length > 1 ? months[1].x - months[0].x : 1;
+    setPicked(Math.max(0, Math.min(months.length - 1, Math.round((x - months[0].x) / gap))));
+  }
 
   return (
-    <div className="chart" role="group" aria-label="3.3㎡당 평균가격 추이">
-      {axis.map(({ label, y }) => <span key={label} className="y" style={{ top: y }}>{label}</span>)}
-      <span className="y" style={{ top: baseline }}>거래량</span>
-      {years.map((year) => (
-        // 글자의 가운데를 그 해 1월 위치에 맞춥니다. 연도 사이 간격이 모두 같고, 선·말풍선의 날짜와도 맞습니다.
-        <span key={year} className="x" style={{ left: xOf(from, year), transform: "translateX(-50%)", fontVariantNumeric: "tabular-nums" }}>{year}</span>
-      ))}
-      <span className="legend-title">3.3㎡당 평균가격</span>
-      <span className="legend-a">{nameA}</span>
-      <span className="legend-b">{nameB}</span>
-      <svg className="plot" viewBox="0 0 480 217" aria-hidden="true">
-        {[...axis.map((line) => line.y), baseline].map((y) => <line key={y} x1={gridLeft} x2={gridRight} y1={y - 0.5} y2={y - 0.5} stroke="#dbdbdb" />)}
-        <polyline points={lines.b} fill="none" stroke="#696969" />
-        <polyline points={lines.a} fill="none" stroke="#2e6bee" />
-        <line x1={x} x2={x} y1="67" y2={baseline} stroke="#808080" />
-        <circle cx={x} cy={yb} r="3" fill="#fff" stroke="#696969" />
-        <circle cx={x} cy={ya} r="3" fill="#fff" stroke="#2e6bee" />
-      </svg>
-      <div className="tooltip" ref={tooltip}>
-        <b>{date}</b>
-        <span id="tip-a">{nameA} {won(valueA)}</span>
-        <span id="tip-b">{nameB} {won(valueB)}</span>
+    <div className="price-chart">
+      <div
+        className="price-plot" role="group" aria-label="실거래가와 AI 적정가 추이" style={{ width: size.width, height: size.height }}
+        onPointerDown={pick} onPointerMove={pick} onPointerLeave={(event) => { if (event.pointerType === "mouse") setPicked(null); }}
+      >
+        <svg viewBox={`0 0 ${size.width} ${size.height}`} aria-hidden="true">
+          {chart.axis.map(({ label, y }) => (
+            <g key={label}><line x1={plot.left} x2={plot.right} y1={y} y2={y} stroke="#e5e5e5" /><text x={plot.left - 8} y={y + 4} textAnchor="end">{label}</text></g>
+          ))}
+          <polygon points={chart.band} fill={gray} fillOpacity=".14" stroke="none" />
+          {chart.dots.map(({ id, x, y }) => <circle key={id} cx={x} cy={y} r="2.5" fill={blue} fillOpacity=".35" stroke="none" />)}
+          <polyline points={chart.fairLine} stroke={gray} strokeWidth="1.5" strokeDasharray="5 4" strokeLinecap="butt" />
+          <polyline points={chart.medianLine} stroke={blue} strokeWidth="2" />
+
+          <text x={plot.left - 8} y={volume.bottom - 10} textAnchor="end">거래량</text>
+          {chart.bars.map((bar) => <rect key={bar.ym} x={bar.x} y={bar.y} width={bar.width} height={bar.height} fill="#b9c3d4" stroke="none" />)}
+          <line x1={plot.left} x2={plot.right} y1={volume.bottom} y2={volume.bottom} stroke="#dbdbdb" />
+          {chart.years.map(({ year, x }) => <text key={year} x={x} y={volume.bottom + 20} textAnchor="middle">{year}</text>)}
+
+          {month && <>
+            <line x1={month.x} x2={month.x} y1={plot.top} y2={volume.bottom} stroke="#808080" />
+            {month.fair !== null && <circle cx={month.x} cy={chart.yOf(month.fair)} r="4" fill={gray} stroke="#fff" strokeWidth="2" />}
+            {month.median !== null && <circle cx={month.x} cy={chart.yOf(month.median)} r="4.5" fill={blue} stroke="#fff" strokeWidth="2" />}
+          </>}
+        </svg>
+        {month && lines && (
+          // 세로선이 왼쪽 절반에 있으면 오른쪽에, 오른쪽 절반에 있으면 왼쪽에 놓아 선을 가리지 않게 합니다.
+          <div className="price-tip" style={month.x < size.width / 2 ? { left: month.x + 12 } : { right: size.width - month.x + 12 }}>
+            <b>{month.ym}</b>{lines.map((text) => <span key={text}>{text}</span>)}
+          </div>
+        )}
+        {/* 키보드(Tab, 화살표)로도 달을 고를 수 있게 하는 보이지 않는 막대 */}
+        <input
+          type="range" min="0" max={months.length - 1} value={picked ?? months.length - 1} aria-label="시세 기준 월"
+          aria-valuetext={month && lines ? `${month.ym} ${lines.join(", ")}` : months[months.length - 1].ym}
+          onFocus={() => setPicked((now) => now ?? months.length - 1)} onBlur={() => setPicked(null)}
+          onChange={(event) => setPicked(Number(event.target.value))}
+        />
       </div>
-      <input
-        id="point" type="range" min="0" max={last} value={step} aria-label="시세 기준 월"
-        aria-valuetext={`${date} ${nameA} ${valueA}만, ${nameB} ${valueB}만`}
-        onChange={(event) => setStep(Number(event.target.value))}
-      />
+      <ul className="price-legend">
+        <li><i className="key-dot" />개별 실거래</li>
+        <li><i className="key-line" />실거래 월 중앙값</li>
+        {hasFair && <><li><i className="key-dash" />AI 적정가</li><li><i className="key-band" />적정 범위 (하한~상한)</li></>}
+      </ul>
     </div>
   );
 }

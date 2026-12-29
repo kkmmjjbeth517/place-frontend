@@ -6,8 +6,24 @@ import Answer from "./Answer";
 import { useApp } from "./AppProvider";
 import Icon from "./Icon";
 
+/** 답변을 기다리는 표시. 단지 찾기는 1초 안에 끝나므로, 길어질 때만 안내를 덧붙입니다. */
+function Waiting({ onStop }: { onStop: () => void }) {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div className="chat-wait">
+      <i aria-hidden="true" />답변을 쓰고 있어요.
+      <button type="button" className="chat-action" onClick={onStop}>그만 기다리기</button>
+      {slow && <small>대출·정책 질문은 1~2분 정도 걸릴 수 있어요. 챗봇을 닫아도 답변은 계속 써요.</small>}
+    </div>
+  );
+}
+
 export default function ChatPanel({ onClose }: { onClose: () => void }) {
-  const { active, ask, consultations, notice, openLogin, user, setActive, setSelected, setUnread } = useApp();
+  const { active, ask, consultations, notice, openLogin, user, setActive, setSelected, setUnread, stopWaiting, waiting } = useApp();
   const [menuOpen, setMenuOpen] = useState(false);
   const [question, setQuestion] = useState("");
   const head = useRef<HTMLDivElement>(null);
@@ -18,10 +34,13 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
 
   useEffect(() => input.current?.focus(), []);
 
+  // 답이 길 수 있어 맨 아래가 아니라 마지막 질문이 맨 위에 오게 합니다. 기다리는 중이면 맨 아래로 내립니다.
+  const waitingQuestion = waiting?.question;
   useEffect(() => {
     const element = messages.current;
-    if (element) element.scrollTop = turnCount > 1 ? element.scrollHeight : 0;
-  }, [active, turnCount]);
+    const last = element?.querySelector(":scope > div:last-child");
+    if (element && last) element.scrollTop += last.getBoundingClientRect().top - element.getBoundingClientRect().top - 25;
+  }, [active, turnCount, waitingQuestion]);
 
   useEffect(() => {
     const onClick = (event: MouseEvent) => {
@@ -52,8 +71,7 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
     event.preventDefault();
     const text = question.trim();
     if (!text) return notice("질문을 입력해 주세요.");
-    ask(text);
-    setQuestion("");
+    if (ask(text)) setQuestion("");
   }
 
   return (
@@ -71,13 +89,24 @@ export default function ChatPanel({ onClose }: { onClose: () => void }) {
         </div>
       </div>
       <div id="messages" role="log" aria-label="대화 내용" ref={messages}>
-        {consultation ? consultation.turns.map((turn, i) => (
+        {consultation?.turns.map((turn, i) => (
           <div key={i}>
-            <p className="question">{turn.q.replace(/^"|"$/g, "")}</p>
+            <p className="question">{turn.q}</p>
             {/* 답변의 단지 링크로 챗봇을 벗어나면 챗봇 버튼에 노란 알림이 깜빡입니다. */}
-            <div className="reply"><Answer turn={turn} onOpenHome={() => setUnread(true)} /></div>
+            <div className="reply"><Answer turn={turn} onOpenHome={() => setUnread(true)} onPick={i === turnCount - 1 && !waiting ? ask : undefined} /></div>
           </div>
-        )) : (
+        ))}
+        {waiting && (
+          <div>
+            <p className="question">{waiting.question}</p>
+            <div className="reply">
+              {waiting.error ? (
+                <><p>{waiting.error}</p><button type="button" className="chat-action" onClick={() => ask(waiting.question)}>다시 시도</button></>
+              ) : <Waiting onStop={stopWaiting} />}
+            </div>
+          </div>
+        )}
+        {!consultation && !waiting && (
           <div className="reply"><p>{"어떤 단지를 알아보고 계신가요?\n단지 이름이나 지역을 입력해 주세요."}</p></div>
         )}
       </div>

@@ -1,20 +1,22 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useApp } from "./AppProvider";
 import ChatPanel from "./ChatPanel";
 import DetailPanel from "./DetailPanel";
 import Icon from "./Icon";
 import MapBackground from "./map/MapBackground";
-import { homes } from "@/lib/homes";
+import { loadComplexDetail } from "@/lib/complexDetail";
+import { findHome, homes } from "@/lib/homes";
 import { hasApi, useMapHome } from "@/lib/mapApi";
 
 /** 홈: 맨 뒤에 지도, 그 위에 단지 정보(왼쪽)와 챗봇(오른쪽). 보고 있는 단지는 주소의 ?home=단지id 로 정해집니다. */
 export default function HomeScreen() {
   const params = useSearchParams();
   const { homeRequest, openHome, setUnread, unread } = useApp();
-  const target = useMapHome(params.get("home"));
+  const homeId = params.get("home");
+  const target = useMapHome(homeId);
   const targetId = target?.id ?? null;
 
   const [chatOpen, setChatOpen] = useState(params.get("chat") === "1");
@@ -32,6 +34,11 @@ export default function HomeScreen() {
       setDetailOpen(true);
     }
   }
+
+  // 백엔드 단지를 열면 평형·그래프·실거래 목록을 받습니다. 공유받은 주소로 바로 열어도 여기서 단지를 받습니다.
+  useEffect(() => {
+    if (hasApi && homeId && !findHome(homeId)) loadComplexDetail(homeId);
+  }, [homeId]);
 
   const select = (id: string) => openHome(id, { keepChat: true });
 
@@ -51,7 +58,7 @@ export default function HomeScreen() {
     <section id="home" aria-label="단지 지도">
       <MapBackground target={target} focusKey={focusKey} leftOpen={detailOpen} rightOpen={chatOpen} onSelect={select} />
 
-      <DetailPanel key={focusKey} home={target ?? (hasApi ? null : homes[0])} open={detailOpen} chartMode={chartMode} onChartMode={setChartMode} onSelect={select} />
+      <DetailPanel key={focusKey} home={target ?? (hasApi ? null : homes[0])} open={detailOpen} chartMode={chartMode} onChartMode={setChartMode} />
       <button
         type="button" id="fold" aria-controls="detail" aria-expanded={detailOpen}
         aria-label={detailOpen ? "단지 정보 접기" : "단지 정보 펼치기"} onClick={() => setDetailOpen(!detailOpen)}

@@ -1,16 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
+import { useState, type CSSProperties } from "react";
 import { useApp } from "./AppProvider";
 import DealTable from "./DealTable";
 import HeroRoadview from "./HeroRoadview";
 import Icon from "./Icon";
 import PriceChart from "./PriceChart";
 import ToggleGroup from "./ToggleGroup";
-import { aiDiffOf } from "@/lib/aiPrice";
+import { toAiDiff } from "@/lib/aiPrice";
 import { chartModes } from "@/lib/chart";
-import { addressOf, areaPrice, areas, formatPrice, homeHref, imageOf, type Area } from "@/lib/homes";
-import { searchMapHomes, type MapHome } from "@/lib/mapApi";
+import { areaLabel, defaultArea, getSampleDetail, loadComplexDetail, roughPrice, shortPrice, useLiveDetail } from "@/lib/complexDetail";
+import { addressOf, homeHref, imageOf } from "@/lib/homes";
+import { hasApi, type MapHome } from "@/lib/mapApi";
 
 type Props = {
   /** 보고 있는 단지. 백엔드를 쓰는데 아직 고른 단지가 없으면 null */
@@ -18,81 +19,41 @@ type Props = {
   open: boolean;
   chartMode: number;
   onChartMode: (index: number) => void;
-  onSelect: (id: string) => void;
 };
 
 const guide: CSSProperties = { padding: "40px 26px", lineHeight: 1.6, color: "#787878" };
 
-/** 왼쪽 단지 정보 패널. 단지를 새로 열면 검색어·평형·스크롤이 처음으로 돌아갑니다(HomeScreen의 key). */
-export default function DetailPanel({ home, open, chartMode, onChartMode, onSelect }: Props) {
-  const { notice } = useApp();
-  const [query, setQuery] = useState("");
-  const [showMatches, setShowMatches] = useState(false);
-  const [area, setArea] = useState<Area>("20평");
-  const form = useRef<HTMLFormElement>(null);
-
-  useEffect(() => {
-    const onClick = (event: MouseEvent) => {
-      if (!form.current?.contains(event.target as Node)) setShowMatches(false);
-    };
-    document.addEventListener("click", onClick);
-    return () => document.removeEventListener("click", onClick);
-  }, []);
-
-  const matches = searchMapHomes(query);
-
-  function submitSearch(event: FormEvent) {
-    event.preventDefault();
-    if (matches[0]) onSelect(matches[0].id);
-    else notice("검색 결과가 없습니다. 다른 단지명으로 검색해 주세요.");
-  }
-
+/** 왼쪽 단지 정보 패널. 단지를 새로 열면 평형·스크롤이 처음으로 돌아갑니다(HomeScreen의 key). */
+export default function DetailPanel({ home, open, chartMode, onChartMode }: Props) {
   return (
     <aside id="detail" aria-label="단지 정보" hidden={!open}>
-      <form
-        id="search-form" role="search" ref={form} onSubmit={submitSearch}
-        onKeyDown={(event) => {
-          if (event.key !== "Escape" || !showMatches) return;
-          event.stopPropagation(); // 챗봇까지 함께 닫히지 않게 합니다.
-          setShowMatches(false);
-        }}
-      >
-        <label className="search-box">
-          <Icon name="search" size={24} />
-          <input
-            id="query" type="search" placeholder="지역, 지하철역, 아파트 단지명 검색" aria-label="단지 검색" autoComplete="off"
-            value={query}
-            onChange={(event) => { setQuery(event.target.value); setShowMatches(!!event.target.value.trim()); }}
-          />
-        </label>
-        <select id="area" aria-label="평형 선택" value={area} onChange={(event) => setArea(event.target.value as Area)}>
-          {areas.map((option) => <option key={option}>{option}</option>)}
-        </select>
-        <div id="matches" hidden={!showMatches}>
-          {matches.map((match) => (
-            <button type="button" key={match.id} onClick={() => onSelect(match.id)}>{match.name}{match.district && <small>{addressOf(match)}</small>}</button>
-          ))}
-          {!matches.length && <p>검색 결과가 없습니다.</p>}
-        </div>
-      </form>
-
-      {home ? <HomeDetail home={home} area={area} open={open} chartMode={chartMode} onChartMode={onChartMode} /> : (
+      {home ? <HomeDetail home={home} open={open} chartMode={chartMode} onChartMode={onChartMode} /> : (
         <div id="detail-scroll"><p style={guide}>지도에서 아파트 말풍선을 누르면<br />단지 정보가 여기에 나와요.</p></div>
       )}
     </aside>
   );
 }
 
-type HomeDetailProps = { home: MapHome; area: Area; open: boolean; chartMode: number; onChartMode: (index: number) => void };
+type HomeDetailProps = { home: MapHome; open: boolean; chartMode: number; onChartMode: (index: number) => void };
 
-/** 고른 단지의 사진·가격·그래프. 백엔드에서 받은 단지(home.live)는 아직 받지 않는 값(주소, 분양가, 그래프, 실거래 목록)을 보여 주지 않습니다. */
-function HomeDetail({ home, area, open, chartMode, onChartMode }: HomeDetailProps) {
+/** 고른 단지의 사진·가격·그래프. 백엔드 단지(home.live)는 평형·그래프·실거래 목록을 받는 동안 말풍선의 가격만 먼저 보여 줍니다. */
+function HomeDetail({ home, open, chartMode, onChartMode }: HomeDetailProps) {
   const { notice, openPopup, savedIds, toggleSave } = useApp();
   const saved = savedIds.includes(home.id);
-  const amount = home.live ? home.price : areaPrice(home, area);
-  const diff = aiDiffOf(home);
-  const districtName = home.district.split(" ")[0];
-  const base = home.id === "tower" ? 3498 : Math.round(amount / 34 / 10) * 10;
+  const live = useLiveDetail(home.id);
+  const detail = home.live ? live.detail : getSampleDetail(home);
+  const [pickedArea, setPickedArea] = useState<string | null>(null); // 직접 고르기 전에는 처음 평형
+  const areaId = pickedArea ?? (detail && defaultArea(detail).id);
+  const area = detail && areaId ? detail.byArea[areaId] : null;
+  const average = area?.average;
+  // AI 비교는 판정이 있는 거래 중 가장 최근 1건을, 그 거래를 한 달의 적정가와 비교한 값입니다.
+  // 적정가가 아직 나오지 않은 최근 달의 거래는 판정이 없어, 어느 달의 거래를 비교했는지 함께 적습니다.
+  const latest = area?.deals[0];
+  const judged = area?.deals.find((deal) => deal.gapPct !== null && deal.judgement);
+  const compared = judged ?? latest;
+  const waiting = !!judged && judged !== latest;
+  const fair = compared && area?.fairMonths.find((month) => compared.date.startsWith(month.ym));
+  const diff = area ? toAiDiff(judged?.gapPct, judged?.judgement) : toAiDiff(home.gapPct, home.judgement);
 
   function save() {
     // 북마크 화면은 아직 예시 단지만 보여 줄 수 있습니다.
@@ -111,7 +72,7 @@ function HomeDetail({ home, area, open, chartMode, onChartMode }: HomeDetailProp
     openPopup(home.name, <>
       <p>{addressOf(home)}</p>
       <p>1979년 8월 입주 · 4,424세대<br />용적률 204% · 건폐율 20%</p>
-      <p>{area} 최근 실거래가(예시): {formatPrice(amount)}원</p>
+      {latest && <p>최근 실거래가(예시): {shortPrice(latest.amount)}</p>}
     </>);
   }
 
@@ -138,35 +99,48 @@ function HomeDetail({ home, area, open, chartMode, onChartMode }: HomeDetailProp
           <button type="button" id="share" aria-label="단지 공유" onClick={share}><Icon name="upload" size={28} /></button>
         </div>
         <div id="summary">
-          {home.rebuild ? (
-            <>
+          {hasApi && !home.live && <p className="price-note">예시 단지예요. 아래 숫자는 실제 실거래가가 아니에요.</p>}
+          {home.rebuild && (
+            <div className="rebuild-info">
               <div className="specs"><p>1979.8 입주</p><p>4,424세대</p><p>용적률 204% / 건폐율 20%</p></div>
               <button type="button" id="more" onClick={showMore}>자세히 보기</button>
-            </>
-          ) : (
-            <>
-              <p className="price-title">{home.live ? "최근 실거래가" : "최근 1개월 평균 실거래가"}</p>
-              <p className="price">{formatPrice(amount)}원</p>
-              {!home.live && <>
-                <div className="pair"><span>{districtName} 최근 2년 평균 분양가</span><span>{base.toLocaleString("ko-KR")}만/3.3m²</span></div>
-                <div className="pair"><span>{districtName} 최근 2년 입주 아파트 시세</span><span>{(base + 1930).toLocaleString("ko-KR")}만/3.3m²</span></div>
-              </>}
-            </>
+            </div>
           )}
+          <p className="price-title">{detail ? "최근 3개월 실거래가 평균" : "최근 실거래가"}</p>
+          <div className="price-row">
+            {detail && !average ? <p className="price none">거래 없음</p> : <p className="price">{shortPrice(average?.amount ?? home.price)}</p>}
+            {detail && areaId && (
+              <select id="area" aria-label="평형 선택" value={areaId} onChange={(event) => setPickedArea(event.target.value)}>
+                {detail.areas.map((option) => <option key={option.id} value={option.id}>{areaLabel(option)}</option>)}
+              </select>
+            )}
+          </div>
+          {average && <p className="price-note">{average.count}건 거래{average.reliability && ` · 신뢰도 ${average.reliability}`} · {average.ym} 기준</p>}
+          {!average && latest && <p className="price-note">가장 최근 거래는 {latest.date.slice(0, 7)}이에요.</p>}
         </div>
       </div>
-      <div className={`analysis${home.rebuild ? " compact" : ""}`}>
-        {!home.rebuild && diff && (
+      <div className="analysis">
+        {diff ? (
           <h2 id="insight">
-            {diff.kind === "same" ? "최근 실거래가는 AI 예상 시세와 비슷합니다." : (
-              <>최근 실거래가는 AI 예상 시세보다<br /><strong className={diff.kind}>{diff.percent}%</strong>{diff.kind === "cheap" ? "저렴하게" : "비싸게"} 측정되었습니다.</>
-            )}
+            {waiting && judged ? `${judged.date.slice(0, 7)} 거래가는` : "최근 거래가는"} AI 적정가{diff.gapPct === 0 ? "와" : "보다"}<br />
+            {diff.gapPct === 0 ? "같게 거래됐어요" : <><strong className={diff.kind}>{Math.abs(diff.gapPct)}%</strong>{diff.gapPct > 0 ? "높게" : "낮게"} 거래됐어요</>}
+            <span className={`judge ${diff.kind}`}>{diff.judgement}</span>
           </h2>
+        ) : latest && <h2 id="insight">이 평형은 아직 AI 적정가가 없어요.</h2>}
+        {compared && (
+          <p className="insight-note">
+            <span>{compared.date.slice(0, 7)} 실거래 {shortPrice(compared.amount)}{fair && " · "}</span>
+            {fair && <><span>AI 적정가 {shortPrice(fair.fair)} · </span><span>적정 범위 {roughPrice(fair.low)}~{roughPrice(fair.high)}</span></>}
+          </p>
         )}
-        {home.live ? <p style={guide}>시세 그래프와 실거래 목록은 준비 중이에요.</p> : <>
-          <PriceChart key={`${chartMode}-${area}`} home={home} modeIndex={chartMode} />
+        {fair && diff && <p className="insight-note">퍼센트와 판정은 거래마다 따로 계산한 값이라, 위 금액을 바로 비교한 것과 다를 수 있어요.</p>}
+        {waiting && latest && <p className="insight-note">가장 최근 거래({latest.date.slice(0, 7)}, {shortPrice(latest.amount)})는 아직 AI 판정 전이에요.</p>}
+        {!area ? live.status === "failed" ? (
+          <p style={guide}>실거래 목록을 불러오지 못했어요.<br /><button type="button" style={{ color: "#2e6bee", textDecoration: "underline" }} onClick={() => loadComplexDetail(home.id)}>다시 불러오기</button></p>
+        ) : <p style={guide}>실거래 목록을 불러오는 중이에요.</p> : <>
+          <PriceChart key={`${chartMode}-${areaId}`} detail={area} modeIndex={chartMode} />
           <ToggleGroup id="periods" className="periods" label="시세 그래프 기간" options={chartModes.map((mode) => mode.label)} value={chartMode} onChange={onChartMode} />
-          <DealTable amount={amount} area={area} from={chartModes[chartMode].from} />
+          <DealTable key={areaId} deals={area.deals} />
         </>}
       </div>
     </div>

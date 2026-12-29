@@ -1,0 +1,41 @@
+/* 챗봇 답변. Answer.tsx, ChatPanel.tsx, HistoryScreen.tsx가 씁니다. 이 파일은 저절로 불러오므로 globals.css에 붙여 넣지 않습니다. */
+.reply > p.answer { max-width: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer > span { display: block; min-height: 1lh; }
+.reply .answer-cards { display: grid; gap: 10px; margin: 18px 0 0; padding: 0; list-style: none; }
+.reply .answer-cards > li { padding: 16px 18px; border: 1px solid var(--line); border-radius: 10px; word-break: keep-all; }
+.reply .answer-cards > li::before { content: none; }
+.reply .answer-cards > li + li { margin-top: 0; }
+.pick-name { display: block; font-size: 18px; line-height: 24px; font-weight: 600; }
+.pick-meta { margin-top: 3px; font-size: 14px; line-height: 20px; color: var(--gray); }
+.pick-price { margin-top: 12px; font-size: 14px; line-height: 20px; color: var(--gray); }
+.pick-price strong { display: block; font-size: 20px; line-height: 28px; font-weight: 700; color: var(--ink); }
+.pick-near { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 12px 0 0; font-size: 14px; line-height: 20px; }
+.pick-near dt { color: var(--gray); }
+.pick-near dd { margin: 0; }
+.answer-cards .home-link, .answer-map .home-link { display: inline-block; margin-top: 14px; font-size: 16px; line-height: 20px; }
+.answer-candidates { display: grid; gap: 8px; margin-top: 18px; }
+.answer-candidates button { padding: 11px 16px; border: 1px solid var(--line); border-radius: 8px; text-align: left; font-size: 16px; line-height: 22px; color: var(--ink); }
+.answer-candidates button:hover:enabled { border-color: var(--blue); background: #f2f6fe; }
+.answer-candidates button:disabled { cursor: default; }
+.answer-candidates small { display: block; font-size: 14px; line-height: 20px; color: var(--gray); }
+.reply > p.answer-ask { max-width: none; margin-top: 18px; font-weight: 600; }
+.answer-sources { margin-top: 18px; font-size: 14px; line-height: 21px; color: var(--gray); word-break: keep-all; }
+.answer-sources b { font-weight: 600; }
+.answer-sources a { color: #2f6bee; text-decoration: underline; text-underline-offset: 3px; }
+.answer-sources span { display: block; }
+.reply > p.answer-warning { max-width: none; margin-top: 14px; font-size: 14px; line-height: 21px; color: var(--gray); word-break: keep-all; }
+.chat-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--gray); }
+.chat-wait i { width: 18px; height: 18px; border: 2px solid var(--line); border-top-color: var(--blue); border-radius: 50%; animation: chat-spin .9s linear infinite; }
+.chat-wait small { flex-basis: 100%; font-size: 15px; line-height: 22px; }
+.reply .chat-action { font-size: 15px; line-height: 20px; color: #2f6bee; text-decoration: underline; text-underline-offset: 3px; }
+.reply p + .chat-action { margin-top: 10px; }
+@keyframes chat-spin { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .chat-wait i { animation-duration: 4s; } }
+
+/* 기록 화면의 단지 카드 */
+.match-side .match-range { margin-top: 8px; font-size: 15px; line-height: 21px; color: var(--gray); text-align: right; }
+.reasons .pick-near { margin-top: 14px; gap: 10px 20px; font-size: 18px; line-height: 24px; }
+@media (max-width: 830px) {
+  .reasons .pick-near { font-size: 15px; line-height: 21px; }
+  .match-side .match-range { text-align: left; }
+}
