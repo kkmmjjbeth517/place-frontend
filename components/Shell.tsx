@@ -7,6 +7,7 @@ import type { MouseEvent } from "react";
 import { useApp } from "./AppProvider";
 import HomeLink from "./HomeLink";
 import Icon from "./Icon";
+import SearchBox from "./SearchBox";
 import { logout } from "@/lib/auth";
 
 /** 회원가입 화면에는 상단 바와 왼쪽 메뉴가 없습니다. */
@@ -14,7 +15,7 @@ const isBare = (pathname: string) => pathname === "/signup";
 
 export function Topbar() {
   const pathname = usePathname();
-  const { user, setUser, notice, openLogin, openPopup, closePopup } = useApp();
+  const { user, setUser, homeRequest, notice, openLogin, openPopup, closePopup } = useApp();
   if (isBare(pathname)) return null;
 
   async function handleLogout() {
@@ -33,6 +34,8 @@ export function Topbar() {
       <HomeLink homeId={null} className="brand">
         <Image src="/images/logo.svg" width={105} height={34} alt="이방저방" />
       </HomeLink>
+      {/* 단지를 새로 열 때마다 key가 바뀌어 검색어가 지워집니다. */}
+      <SearchBox key={homeRequest.seq} />
       {user ? (
         <button
           type="button" className="user"

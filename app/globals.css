@@ -450,3 +450,77 @@ main:has(> #signup) { inset: 0; }
 /* 회원가입: 입력 칸 높이 줄이기 */
 .signup-field .field { height: 52px; }
 .signup-submit { height: 52px; font-size: 19px; }
+/* 상단 바: 높이를 57px → 72px로 늘리고, 검색창을 로고 옆에 둡니다. */
+:root { --top: 72px; }
+.brand { top: 19px; }
+.login { top: 25px; }
+.user { top: 19px; }
+#search-form { position: absolute; left: 142px; top: 14px; width: 360px; }
+.search-box { position: static; width: 100%; height: 44px; }
+.search-box input { letter-spacing: 0; }
+#matches { left: 0; right: auto; top: 50px; width: 100%; }
+/* 평형 선택: 가격 옆, 북마크 버튼 왼쪽 */
+#area { left: 318px; right: auto; top: 18px; height: 36px; padding-left: 16px; border-radius: 4px; font-size: 16px; }
+#more { top: 64px; }
+/* 휴대폰: 검색창을 로고 아랫줄에 둡니다. */
+@media (max-width: 830px) {
+  :root { --top: 112px; }
+  .brand { top: 11px; }
+  .login { top: 18px; }
+  .user { top: 11px; }
+  #search-form { left: 12px; right: 12px; top: 56px; width: auto; }
+  #area { left: auto; right: 22px; top: 60px; }
+  .facts:has(#more) #area { right: 104px; top: 18px; }
+}
+/* 평형 선택: 가격 바로 오른쪽에 작게 (재건축 단지는 그래프 위) */
+.price-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 7px; }
+.price-row .price { margin-top: 0; }
+.price-row + .pair { margin-top: 26px; }
+#area { position: static; width: 70px; height: 30px; padding-left: 11px; border: 1px solid var(--line); border-radius: 15px; background-position: right 10px center; color: var(--blue); font-size: 15px; line-height: 18px; }
+#area:hover { border-color: var(--blue); }
+.analysis > #area { display: block; margin: 0 0 6px 26px; }
+#more { top: 50px; }
+/* 단지 패널: 새 시세 자료(평형, 3개월 평균, AI 적정가, 그래프, 판정)에 맞춤 */
+#area { width: auto; padding-right: 30px; }
+.price.none { color: #9f9f9f; }
+.price-note { margin-top: 9px; font-size: 15px; line-height: 18px; color: var(--gray); }
+.rebuild-info { margin-bottom: 22px; }
+#more { top: 66px; }
+#insight { margin-bottom: 0; }
+#insight strong.fair { color: var(--ink); }
+.judge { display: inline-block; padding: 3px 9px; border-radius: 12px; font-size: 14px; line-height: 18px; font-weight: 600; background: #f0f1f2; color: #5a5a5a; }
+.judge.expensive { background: #fdebeb; color: #d32525; }
+.judge.cheap { background: #e9f0fe; color: #2558c9; }
+#insight .judge { margin-left: 10px; vertical-align: 3px; }
+.insight-note { margin: 12px 22px 0 26px; font-size: 15px; line-height: 21px; color: var(--gray); }
+.insight-note span { display: inline-block; white-space: pre; }
+.marker .m-rate.fair { color: var(--gray); }
+
+.price-chart { width: 467px; margin: 24px 0 0 26px; }
+.price-plot { position: relative; cursor: crosshair; touch-action: pan-y; }
+.price-plot svg { display: block; width: 100%; height: 100%; overflow: visible; stroke-width: 1; }
+.price-plot text { font-size: 13px; fill: var(--gray); stroke: none; letter-spacing: -.02em; }
+.price-plot input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
+.price-plot:has(input:focus-visible) { outline: 2px solid #7fa3f5; outline-offset: 4px; }
+.price-tip { position: absolute; top: 0; width: max-content; padding: 10px 13px; border-radius: 5px; background: #1a1a1a; color: #fff; pointer-events: none; z-index: 1; }
+.price-tip b, .price-tip span { display: block; font-size: 14px; line-height: 20px; white-space: nowrap; }
+.price-legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 10px; padding: 0; list-style: none; font-size: 13px; line-height: 16px; letter-spacing: -.02em; color: var(--gray); }
+.price-legend li { display: flex; align-items: center; gap: 6px; }
+.price-legend i { flex: none; width: 16px; }
+.price-legend .key-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); opacity: .5; }
+.price-legend .key-line { height: 2px; background: var(--blue); }
+.price-legend .key-dash { border-top: 2px dashed var(--gray); }
+.price-legend .key-band { height: 11px; background: #dfdfdf; }
+.chart-empty { padding: 40px 26px; color: var(--gray); font-size: 15px; }
+
+.deals.judged th { font-size: 15px; }
+.deals.judged td { padding: 0 2px; font-size: 15px; }
+.deals.judged th:nth-child(5) { width: 78px; }
+.deals-more { display: block; width: calc(100% - 52px); height: 42px; margin: 12px 26px 0; border: 1px solid var(--line); border-radius: 6px; font-size: 15px; color: var(--gray); }
+.deals-more:hover { border-color: var(--blue); color: var(--blue); }
+.deals-note { margin: 14px 26px 0; font-size: 13px; line-height: 18px; color: #787878; }
+@media (max-width: 830px) {
+  .price-chart { zoom: .74; margin-left: 16px; }
+  .deals.judged td, .deals.judged th { font-size: 13px; letter-spacing: -.03em; }
+  .deals.judged th:nth-child(5) { width: 58px; }
+}

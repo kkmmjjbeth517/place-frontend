@@ -1,23 +1,43 @@
 "use client";
 
-import { useCallback, useEffect, useEffectEvent, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { CustomOverlayMap, Map } from "react-kakao-maps-sdk";
 import { useApp } from "../AppProvider";
 import MapTools from "./MapTools";
 import Marker from "./Marker";
 import { LEFT_PANEL, MOBILE_MAX, RIGHT_PANEL, type MapProps } from "./types";
-import { requestHomesInBounds, useMapHomes } from "@/lib/mapApi";
+import { hasApi, requestHomesInBounds, useMapHomes, type MapHome } from "@/lib/mapApi";
 
 // 처음 화면은 피그마 시안처럼 강동역 일대를 보여줍니다. level은 숫자가 작을수록 확대입니다.
 const START = { lat: 37.5365, lng: 127.1345 };
 const START_LEVEL = 4;
 const MAX_LEVEL = 9;
 
+// 말풍선 하나가 차지하는 자리(px). 이보다 가까운 단지는 한 말풍선만 보여 줍니다.
+const BALLOON = { width: 250, height: 100 };
+
+/** 서로 겹치지 않는 말풍선만 고릅니다. 고른 단지(target)가 먼저이고, 나머지는 받은 순서(최근 거래가 많은 순)입니다. 확대하면 가려진 단지가 나옵니다. */
+function withoutOverlap(map: kakao.maps.Map, homes: MapHome[], target: MapHome | null) {
+  const projection = map.getProjection();
+  const placed: { x: number; y: number }[] = [];
+  const candidates = target?.live ? [target, ...homes.filter((home) => home.id !== target.id)] : homes;
+  return candidates.filter((home) => {
+    const { x, y } = projection.pointFromCoords(new kakao.maps.LatLng(home.lat, home.lng));
+    if (placed.some((other) => Math.abs(other.x - x) < BALLOON.width && Math.abs(other.y - y) < BALLOON.height)) return false;
+    placed.push({ x, y });
+    return true;
+  });
+}
+
 export default function KakaoMap({ target, focusKey, leftOpen, rightOpen, onSelect }: MapProps) {
   const { notice } = useApp();
   const homes = useMapHomes();
   const [map, setMap] = useState<kakao.maps.Map | null>(null);
   const [level, setLevel] = useState(START_LEVEL);
+
+  // level은 계산에 직접 쓰이지 않지만, 확대 단계가 바뀌면 단지 사이의 px 거리가 달라져 다시 골라야 합니다.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const balloons = useMemo(() => (hasApi && map ? withoutOverlap(map, homes, target) : homes), [map, homes, target, level]);
 
   // 지금 보이는 지도 영역의 단지를 백엔드에 요청합니다. 받은 목록은 useMapHomes()로 들어옵니다.
   const sendBounds = useCallback((current: kakao.maps.Map) => {
@@ -70,7 +90,7 @@ export default function KakaoMap({ target, focusKey, leftOpen, rightOpen, onSele
         onIdle={sendBounds}
         onZoomChanged={(changed) => setLevel(changed.getLevel())}
       >
-        {homes.map((home) => (
+        {balloons.map((home) => (
           <CustomOverlayMap key={home.id} position={home} yAnchor={1} zIndex={3} clickable>
             {/* 말풍선 꼬리까지 포함한 상자의 아래 끝이 단지 좌표를 가리킵니다. */}
             <div className="marker-anchor"><Marker home={home} onSelect={onSelect} /></div>
